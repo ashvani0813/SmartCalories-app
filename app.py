@@ -246,22 +246,106 @@ elif page == "Bulk Scanner":
 
     st.title("📂 Bulk Scanner")
 
-    sample = pd.DataFrame({"food":["rice","dal"],"quantity":[200,150]})
-    st.download_button("Download sample", sample.to_csv(index=False))
+    # =========================
+    # SAMPLE DATA
+    # =========================
+    sample_df = pd.DataFrame({
+        "food": ["rice", "dal", "chicken"],
+        "quantity": [200, 150, 250]
+    })
 
-    file = st.file_uploader("Upload CSV", type=["csv"])
+    # CSV + JSON sample
+    col1, col2 = st.columns(2)
 
-    if file:
-        df = pd.read_csv(file)
-        total = 0
-        results = []
+    with col1:
+        st.download_button(
+            "⬇️ Download CSV Sample",
+            sample_df.to_csv(index=False),
+            "sample.csv",
+            "text/csv"
+        )
 
-        for _, r in df.iterrows():
-            match = food_df[food_df["food"].str.contains(r["food"], case=False)]
-            if not match.empty:
-                cal = (match.iloc[0]["Calories"]/100)*r["quantity"]
-                total += cal
-                results.append([r["food"], cal])
+    with col2:
+        st.download_button(
+            "⬇️ Download JSON Sample",
+            sample_df.to_json(orient="records", indent=2),
+            "sample.json",
+            "application/json"
+        )
 
-        st.success(f"Total Calories: {total:.0f}")
-        st.dataframe(pd.DataFrame(results, columns=["Food","Calories"]))
+    st.markdown("---")
+
+    # =========================
+    # FILE UPLOAD
+    # =========================
+    uploaded_file = st.file_uploader(
+        "Upload CSV or JSON",
+        type=["csv", "json"]
+    )
+
+    # =========================
+    # PROCESS FILE
+    # =========================
+    if uploaded_file:
+
+        # Detect type
+        file_type = uploaded_file.name.split(".")[-1]
+
+        try:
+            # CSV
+            if file_type == "csv":
+                df = pd.read_csv(uploaded_file)
+
+            # JSON
+            elif file_type == "json":
+                df = pd.read_json(uploaded_file)
+
+            # Lowercase columns
+            df.columns = df.columns.str.lower()
+
+            total_cal = 0
+            total_pro = 0
+            results = []
+
+            for _, row in df.iterrows():
+
+                food_name = str(row["food"]).lower()
+                qty = float(row["quantity"])
+
+                match = food_df[
+                    food_df["food"].str.contains(food_name, case=False, na=False)
+                ]
+
+                if not match.empty:
+
+                    matched_food = match.iloc[0]
+
+                    cal = (matched_food["Calories"] / 100) * qty
+                    pro = (matched_food["Protein"] / 100) * qty
+
+                    total_cal += cal
+                    total_pro += pro
+
+                    results.append({
+                        "Food": matched_food["food"],
+                        "Quantity": qty,
+                        "Calories": round(cal, 1),
+                        "Protein": round(pro, 1)
+                    })
+
+            # =========================
+            # RESULTS
+            # =========================
+            st.success(f"🔥 Total Calories: {total_cal:.0f}")
+            st.info(f"💪 Total Protein: {total_pro:.0f} g")
+
+            result_df = pd.DataFrame(results)
+
+            st.dataframe(result_df, use_container_width=True)
+
+            # Save session
+            st.session_state.total_calories = total_cal
+            st.session_state.total_protein = total_pro
+
+        except Exception as e:
+            st.error(f"Error reading file: {e}")
